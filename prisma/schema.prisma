@@ -1,0 +1,172 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+  SUPERVISOR
+  SCANNER
+}
+
+enum ShipmentStatus {
+  OPEN
+  LOADING
+  COMPLETED
+  CANCELLED
+}
+
+enum POEventKind {
+  LEGACY
+  IMPORT
+  SCAN
+  DOUBLE_SCAN
+  REJECTED_SCAN
+  ARCHIVE
+}
+
+model User {
+  id         String        @id @default(cuid())
+  name       String
+  email      String        @unique
+  password   String
+  role       Role          @default(SCANNER)
+  department String        @default("")
+  nik        String        @default("")
+  employeeNumber String    @default("")
+  approved   Boolean       @default(true)
+  disabledAt DateTime?
+  deletedAt DateTime?
+  superAdmin Boolean       @default(false)
+  authVersion Int          @default(0)
+  recoveryHash String?
+  resetOtpHash String?
+  resetOtpSentAt DateTime?
+  resetOtpExpiresAt DateTime?
+  resetOtpAttempts Int @default(0)
+  resetRequested Boolean   @default(false)
+  lastSeenAt DateTime?
+  createdAt  DateTime      @default(now())
+  scans      Scan[]
+  logs       ActivityLog[]
+  poEvents   POEvent[]
+}
+
+model Shipment {
+  id                 String         @id @default(cuid())
+  containerNumber    String         @unique
+  customerName       String
+  destinationCountry String
+  destinationPort    String
+  shipmentDate       DateTime
+  status             ShipmentStatus @default(OPEN)
+  manifestRevision   Int            @default(0)
+  createdAt          DateTime       @default(now())
+  scans              Scan[]
+  manifest           ManifestItem[]
+  manifestUploads    ManifestUpload[]
+  logs               ActivityLog[]
+  purchaseOrders     PurchaseOrder[]
+}
+
+model PurchaseOrder {
+  id         Int       @id @default(autoincrement())
+  shipmentId String
+  poNo       String
+  createdAt  DateTime  @default(now())
+  archivedAt DateTime?
+  shipment   Shipment  @relation(fields: [shipmentId], references: [id])
+  events     POEvent[]
+
+  @@unique([shipmentId, poNo])
+}
+
+model POEvent {
+  id              Int          @id @default(autoincrement())
+  purchaseOrderId Int
+  userId          String?
+  kind            POEventKind
+  barcode         String?
+  detail          String?
+  itemCount       Int?
+  createdAt       DateTime     @default(now())
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([purchaseOrderId, createdAt, id])
+}
+
+model Scan {
+  id         String   @id @default(cuid())
+  barcode    String
+  shipmentId String
+  userId     String
+  scannedAt  DateTime @default(now())
+  dupCount   Int      @default(0)
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@unique([shipmentId, barcode])
+  @@index([scannedAt])
+  @@index([userId])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  detail    String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+
+  shipmentId String?
+  shipment   Shipment? @relation(fields: [shipmentId], references: [id], onDelete: SetNull)
+
+  @@index([shipmentId, action])
+  @@index([action, createdAt])
+}
+
+model ManifestItem {
+  id         String   @id @default(cuid())
+  shipmentId String
+  no         Int
+  qrCode     String
+  poNo       String
+  poItem     String
+  styleCode  String
+  size       String
+  qty        Int
+  sourceTimestamp String?
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@unique([shipmentId, qrCode])
+  @@index([shipmentId, no])
+  @@index([shipmentId, poNo, no])
+}
+
+model ManifestUpload {
+  id          String          @id @default(cuid())
+  shipmentId  String
+  userId      String
+  createdAt   DateTime        @default(now())
+  imported    Int?
+  baseRevision Int           @default(0)
+  shipment    Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  chunks      ManifestChunk[]
+
+  @@index([userId, createdAt])
+}
+
+model ManifestChunk {
+  uploadId String
+  position Int
+  rows     Json
+  upload   ManifestUpload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+
+  @@id([uploadId, position])
+}

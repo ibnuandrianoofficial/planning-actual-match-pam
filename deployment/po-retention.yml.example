@@ -1,0 +1,21 @@
+name: Apply PO retention
+on:
+  schedule:
+    - cron: "23 19 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency: po-retention
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Purge expired PO data
+        env:
+          PAM_URL: ${{ vars.PAM_PRODUCTION_URL }}
+          RETENTION_SECRET: ${{ secrets.PO_RETENTION_SECRET }}
+        run: |
+          test -n "$PAM_URL"
+          test -n "$RETENTION_SECRET"
+          curl --fail --silent --show-error --max-time 180 --retry 1 --request POST \
+            --header "Authorization: Bearer $RETENTION_SECRET" "${PAM_URL%/}/api/maintenance/po"

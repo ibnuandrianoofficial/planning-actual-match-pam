@@ -1,0 +1,6 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+body { @apply bg-[#f5f7fa] text-slate-900 antialiased; }
+:focus-visible { outline: 2px solid #c2410c; outline-offset: 2px; }
+button:disabled { cursor: not-allowed; }

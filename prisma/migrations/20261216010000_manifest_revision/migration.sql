@@ -1,0 +1,2 @@
+ALTER TABLE "Shipment" ADD COLUMN "manifestRevision" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "ManifestUpload" ADD COLUMN "baseRevision" INTEGER NOT NULL DEFAULT 0;

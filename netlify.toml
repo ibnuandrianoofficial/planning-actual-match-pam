@@ -1,0 +1,10 @@
+[build]
+  command = "DATABASE_URL=${DATABASE_URL:-$NETLIFY_DB_URL} DIRECT_URL=${DIRECT_URL:-${DATABASE_URL:-$NETLIFY_DB_URL}} npm run vercel-build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  AUTH_TRUST_HOST = "true"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

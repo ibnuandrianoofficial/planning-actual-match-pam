@@ -6,7 +6,7 @@ import { restorePurchaseOrder } from "@/lib/actions";
 import { Card } from "@/components/ui";
 import { manifestSourceColumns, manifestValues } from "@/lib/manifest";
 import { prisma } from "@/lib/prisma";
-import { listPurchaseOrders, poLabel, poSequence, scannableOrders, scanEnabled, scanPoHref } from "@/lib/purchase-orders";
+import { listPurchaseOrders, poLabel, poSequence, purchaseOrderLabel, scannableOrders, scanEnabled, scanPoHref } from "@/lib/purchase-orders";
 import { requireUser } from "@/lib/session";
 
 const pageSize = 50;
@@ -64,13 +64,13 @@ export default async function Dashboard({ searchParams }: {
         <div className="mt-3 space-y-2">
           {previous.length ? previous.map((order) => (
             <div key={order.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm">
-              <Link className="underline" href={`/dashboard?previous=1&po=${order.id}#data-po`}>{poLabel(order.poNo)} · {poSequence(order.id)}</Link>
+              <Link className="break-all underline" href={`/dashboard?previous=1&po=${order.id}#data-po`}>{purchaseOrderLabel(order)} <span className="text-slate-600">· {order.sourceFileName ? `${poLabel(order.poNo)} · ` : ""}{poSequence(order.id)}</span></Link>
               <div className="flex flex-wrap gap-2">
                 <form action={restorePurchaseOrder}>
                   <input type="hidden" name="id" value={order.id} />
                   <button type="submit" className="rounded-md border border-slate-300 px-2.5 py-2 text-xs font-medium hover:bg-slate-50">Aktifkan Kembali</button>
                 </form>
-                {user.role === "ADMIN" && <DeletePO id={order.id} label={poLabel(order.poNo)} previous />}
+                {user.role === "ADMIN" && <DeletePO id={order.id} label={purchaseOrderLabel(order)} previous />}
               </div>
             </div>
           )) : <p className="text-sm text-slate-600">Belum ada PO sebelumnya yang tersimpan.</p>}
@@ -83,7 +83,8 @@ export default async function Dashboard({ searchParams }: {
         <Card id="data-po" className="min-w-0 scroll-mt-4 space-y-4 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="break-all font-semibold">{poLabel(selected.poNo)}</h2>
+              <h2 className="break-all font-semibold">{purchaseOrderLabel(selected)}</h2>
+              {selected.sourceFileName && <p className="break-all text-sm text-slate-600">{poLabel(selected.poNo)}</p>}
               <p className="mt-1 text-sm text-slate-600">No. urut {poSequence(selected.id)} · {number(selected.scanned)} dari {number(selected.total)} barcode diperiksa · {number(selected.quantity)} barang</p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -97,7 +98,7 @@ export default async function Dashboard({ searchParams }: {
           </div>
           <div className="overflow-x-auto rounded-lg border border-slate-200">
             <table className="w-full whitespace-nowrap text-left text-sm">
-              <caption className="sr-only">Isi file {poLabel(selected.poNo)}</caption>
+              <caption className="sr-only">Isi file {purchaseOrderLabel(selected)}</caption>
               <thead className="bg-slate-100"><tr>
                 {columns.map((column) => <th key={column} scope="col" className="px-3 py-2">{column}</th>)}
               </tr></thead>

@@ -30,6 +30,12 @@ const rowSchema = z.object({
 const storedInteger = z.number().int().min(0).max(2147483647);
 export const manifestItemSchema = rowSchema.extend({ no: storedInteger, qty: storedInteger });
 export type ManifestRow = z.infer<typeof manifestItemSchema>;
+export const manifestUploadRowSchema = manifestItemSchema.extend({
+  sourceFileName: z.string().min(1).max(255)
+    .refine((name) => !/[\\/\u0000-\u001f\u007f]/u.test(name) && /\.(xlsx|csv)$/i.test(name))
+    .optional(),
+});
+export type ManifestUploadRow = z.infer<typeof manifestUploadRowSchema>;
 export function manifestValues(item: ManifestRow, hasTimestamp = false) {
   const values = [item.no, item.qrCode, item.poNo, item.poItem, item.styleCode, item.size, item.qty];
   if (hasTimestamp) values.push(item.sourceTimestamp ?? "");

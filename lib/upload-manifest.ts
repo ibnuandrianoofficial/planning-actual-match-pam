@@ -1,11 +1,11 @@
 import { finishManifestUpload, saveManifestChunk } from "@/lib/actions";
-import type { ManifestRow } from "@/lib/manifest";
+import type { ManifestUploadRow } from "@/lib/manifest";
 
-export async function uploadManifestRows(uploadId: string, rows: ManifestRow[], progress: (message: string) => void) {
+export async function uploadManifestRows(uploadId: string, rows: ManifestUploadRow[], progress: (message: string) => void) {
   const encoder = new TextEncoder();
   let position = 0;
   let sent = 0;
-  let chunk: ManifestRow[] = [];
+  let chunk: ManifestUploadRow[] = [];
   let bytes = 0;
   async function send() {
     if (!(await saveManifestChunk(uploadId, position, chunk))) throw new Error("Bagian data gagal diunggah.");

@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
-import { manifestItemSchema } from "./manifest";
+import { manifestUploadRowSchema } from "./manifest";
 import { auth } from "./auth";
 import { prisma } from "./prisma";
 import { rateLimit } from "./ratelimit";
@@ -114,7 +114,7 @@ async function lockManifestUpload(tx: Prisma.TransactionClient, id: string, user
 
 export async function saveManifestChunk(uploadId: string, position: number, rows: unknown) {
   const u = await guard();
-  const parsed = manifestItemSchema.array().min(1).max(500).safeParse(rows);
+  const parsed = manifestUploadRowSchema.array().min(1).max(500).safeParse(rows);
   if (!parsed.success || !Number.isInteger(position) || position < 0 || position > 2147483647) return false;
   return prisma.$transaction(async (tx) => {
     const upload = await lockManifestUpload(tx, uploadId, u.id);
@@ -141,9 +141,10 @@ export async function finishManifestUpload(uploadId: string, batches: number) {
     });
     if (chunks._count._all !== batches || chunks._max.position !== batches - 1) return null;
     const incoming = Prisma.sql`
-      SELECT item.*
+      SELECT item.*, chunk.position AS chunk_position, staged.row_position
       FROM "ManifestChunk" AS chunk
-      CROSS JOIN LATERAL jsonb_to_recordset(chunk."rows") AS item("no" INT, "qrCode" TEXT, "poNo" TEXT, "poItem" TEXT, "styleCode" TEXT, "size" TEXT, "qty" INT, "sourceTimestamp" TEXT)
+      CROSS JOIN LATERAL jsonb_array_elements(chunk."rows") WITH ORDINALITY AS staged(value, row_position)
+      CROSS JOIN LATERAL jsonb_to_record(staged.value) AS item("no" INT, "qrCode" TEXT, "poNo" TEXT, "poItem" TEXT, "styleCode" TEXT, "size" TEXT, "qty" INT, "sourceTimestamp" TEXT, "sourceFileName" TEXT)
       WHERE chunk."uploadId" = ${uploadId}
     `;
     const [archived] = await tx.$queryRaw<{ poNo: string }[]>`
@@ -210,6 +211,17 @@ export async function finishManifestUpload(uploadId: string, batches: number) {
         purchaseOrderId: order.id, userId: u.id, kind: "IMPORT", itemCount: counts.get(order.poNo),
       })) });
     }
+    await tx.$executeRaw`
+      UPDATE "PurchaseOrder" AS po SET "sourceFileName" = named."sourceFileName"
+      FROM (
+        SELECT DISTINCT ON (item."poNo") item."poNo", item."sourceFileName"
+        FROM (${incoming}) AS item
+        WHERE item."sourceFileName" IS NOT NULL
+        ORDER BY item."poNo", item.chunk_position DESC, item.row_position DESC
+      ) AS named
+      WHERE po."shipmentId" = ${shipment.id} AND po."poNo" = named."poNo"
+        AND po."sourceFileName" IS DISTINCT FROM named."sourceFileName"
+    `;
     await tx.activityLog.create({ data: {
       shipmentId: shipment.id, userId: u.id, action: "MANIFEST_IMPORT",
       detail: `${count} baris @ ${shipment.containerNumber}`,

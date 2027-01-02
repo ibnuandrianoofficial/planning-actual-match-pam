@@ -59,7 +59,7 @@ export default function POUpload() {
     setProgress("Menyiapkan impor…");
     try {
       const uploadId = await beginPOUpload();
-      const rows = files.flatMap((file) => file.rows);
+      const rows = files.flatMap((file) => file.rows.map((row) => ({ ...row, sourceFileName: file.name })));
       const result = await uploadManifestRows(uploadId, rows, setProgress);
       if (!result) throw new Error("Impor belum selesai. Coba lagi.");
       if (!result.ok) {

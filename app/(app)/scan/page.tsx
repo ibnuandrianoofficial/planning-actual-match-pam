@@ -7,7 +7,7 @@ import POPicker from "@/components/POPicker";
 import { Card } from "@/components/ui";
 import { manifestSourceColumns } from "@/lib/manifest";
 import { prisma } from "@/lib/prisma";
-import { listPurchaseOrders, poLabel, poSequence, scannableOrders, type OrderSummary } from "@/lib/purchase-orders";
+import { listPurchaseOrders, poLabel, poSequence, purchaseOrderLabel, scannableOrders, type OrderSummary } from "@/lib/purchase-orders";
 import { getScanStatus } from "@/lib/scan-status";
 import { requireUser } from "@/lib/session";
 import POUpload from "./POUpload";
@@ -70,7 +70,8 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
           <Card className="min-w-0 space-y-3 p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="break-all font-semibold">{poLabel(selected.poNo)}</h2>
+                <h2 className="break-all font-semibold">{purchaseOrderLabel(selected)}</h2>
+                {selected.sourceFileName && <p className="break-all text-sm text-slate-600">{poLabel(selected.poNo)}</p>}
                 <p className="mt-1 text-sm text-slate-600">No. urut {poSequence(selected.id)} · {selected.scanned.toLocaleString("id-ID")} dari {selected.total.toLocaleString("id-ID")} barcode dipindai</p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -79,12 +80,12 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
                   className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-2.5 py-2 text-xs font-medium text-navy hover:bg-slate-50">
                     <Download size={14} aria-hidden="true" /> {format === "xlsx" ? "Ekspor Excel" : "Ekspor CSV"}
                 </a>)}
-                {user.role === "ADMIN" && <DeletePO id={selected.id} label={poLabel(selected.poNo)} />}
+                {user.role === "ADMIN" && <DeletePO id={selected.id} label={purchaseOrderLabel(selected)} />}
               </div>
             </div>
             <div className="max-h-[30rem] overflow-auto rounded-lg border border-slate-200">
               <table className="w-full whitespace-nowrap text-left text-sm">
-                <caption className="sr-only">Daftar barcode {poLabel(selected.poNo)}</caption>
+                <caption className="sr-only">Daftar barcode {purchaseOrderLabel(selected)}</caption>
                 <thead className="sticky top-0 bg-slate-100 text-xs text-slate-700">
                   <tr>{[...manifestSourceColumns(selected.hasTimestamp), "STATUS"].map((column) =>
                     <th scope="col" key={column} className="px-3 py-2">{column}</th>)}</tr>
@@ -117,7 +118,7 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
               <span className="min-w-0 break-all">Barcode dipilih <strong>{item.qrCode}</strong></span>
               <Link href={href(selected, page)} scroll={false} className="font-medium text-navy-600 underline">Lepas pilihan</Link>
             </Card>}
-            <ScanControls key={`${selected.shipmentId}:${selected.poNo}:${item?.id ?? ""}`} shipmentId={selected.shipmentId} poNo={selected.poNo} expectedBarcode={item?.qrCode} enabled summary={poLabel(selected.poNo)} />
+            <ScanControls key={`${selected.shipmentId}:${selected.poNo}:${item?.id ?? ""}`} shipmentId={selected.shipmentId} poNo={selected.poNo} expectedBarcode={item?.qrCode} enabled summary={purchaseOrderLabel(selected)} />
           </div>
         </div>
         <POHistory id={selected.id} page={query.historyPage} href={(historyPage) => `${href(selected, page, item?.id, historyPage)}#riwayat-po`} />

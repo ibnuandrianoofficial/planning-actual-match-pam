@@ -7,7 +7,7 @@ import { fmtDateTime } from "@/lib/utils";
 const pageSize = 25;
 const labels: Record<POEventKind, string> = {
   LEGACY: "Data barang sebelumnya",
-  IMPORT: "Impor barang",
+  IMPORT: "Ekspor barang",
   SCAN: "Scan berhasil",
   DOUBLE_SCAN: "Double scan",
   REJECTED_SCAN: "Scan ditolak",

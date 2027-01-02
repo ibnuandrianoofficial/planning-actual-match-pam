@@ -28,6 +28,7 @@ export const scanEnabled = (po: OrderSummary) => !po.archivedAt && ["OPEN", "LOA
 export function scannableOrders(orders: OrderSummary[]) {
   return orders.filter((po) => scanEnabled(po) && po.total > 0).sort((a, b) =>
     compareManifestPO(a.poNo, b.poNo)
+    || compareManifestPO(a.sourceFileName ?? "", b.sourceFileName ?? "")
     || Number(b.shipmentId === PO_WORKSPACE_ID) - Number(a.shipmentId === PO_WORKSPACE_ID)
     || a.source.localeCompare(b.source, "id"));
 }

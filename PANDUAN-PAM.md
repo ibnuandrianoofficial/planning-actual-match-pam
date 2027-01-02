@@ -41,7 +41,7 @@ flowchart TD
 
 Di **Profil → Kelola akun**, Super Admin dapat mengalihkan haknya ke akun aktif yang sudah disetujui. Sistem menjaga minimal satu Super Admin aktif. Unggahan tambahan menambah barcode baru dan melewati duplikat yang identik. Anggota aktif bisa membuka satu PO lewat **Aktifkan Kembali**, dan admin bisa menghapusnya permanen. Retensi otomatis hanya berlaku untuk PO sebelumnya, pada tanggal yang sama bulan berikutnya dari impor pertama (WIB) atau hari terakhir bulan jika tanggal itu tidak ada.
 
-Dashboard dan Scan menampilkan nama file terakhir yang berhasil diimpor untuk tiap PO. Jika nama file sama untuk beberapa PO, nomor PO tampil sebagai pembeda. PO lama yang belum memiliki nama file akan menggunakan nomor PO sampai file diimpor ulang.
+Sejak pemisahan daftar per file, setiap nama file baru (termasuk ekstensi) punya daftar dan progres scan sendiri. `PO1.xlsx` dan `PO2.xlsx` tetap terpisah meskipun nomor PO dan barcode isinya sama. Unggah ulang dengan nama persis sama untuk menambah barcode pada daftar file itu. Barcode yang identik dilewati. Jika satu file memuat beberapa PO, nomor PO tampil sebagai pembeda. Daftar hasil impor sebelum pemisahan tetap tersimpan beserta riwayatnya.
 
 ## Teknologi
 

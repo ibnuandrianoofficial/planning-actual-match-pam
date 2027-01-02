@@ -2,11 +2,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
-import { manifestUploadRowSchema } from "./manifest";
+import { manifestFileName, manifestUploadRowSchema } from "./manifest";
 import { auth } from "./auth";
 import { prisma } from "./prisma";
 import { rateLimit } from "./ratelimit";
-import { PO_WORKSPACE_ID } from "./po-workspace";
+import { fileWorkspaceId, isFileWorkspace, PO_WORKSPACE_ID } from "./po-workspace";
 import { purgePurchaseOrder } from "./po-retention";
 import { scanSchema } from "./validators";
 import type { ScanResult } from "@/types";
@@ -77,19 +77,22 @@ async function lockShipment(tx: Prisma.TransactionClient, id: string) {
   return shipment;
 }
 
-export async function beginPOUpload() {
+export async function beginPOUpload(filename?: string) {
   const u = await guard();
-  const shipment = await ensurePOWorkspace();
-  return stageManifestUpload(u.id, PO_WORKSPACE_ID, shipment.manifestRevision);
+  const name = manifestFileName.optional().safeParse(filename);
+  if (!name.success) throw new Error("Nama file Excel atau CSV tidak valid.");
+  const shipmentId = name.data === undefined ? PO_WORKSPACE_ID : fileWorkspaceId(name.data);
+  const shipment = await ensurePOWorkspace(shipmentId);
+  return stageManifestUpload(u.id, shipmentId, shipment.manifestRevision);
 }
 
-function ensurePOWorkspace() {
+function ensurePOWorkspace(id = PO_WORKSPACE_ID) {
   return prisma.shipment.upsert({
-    where: { id: PO_WORKSPACE_ID },
-    update: { id: PO_WORKSPACE_ID },
+    where: { id },
+    update: { id },
     create: {
-      id: PO_WORKSPACE_ID,
-      containerNumber: "DAFTAR-PO-PEMERIKSAAN-GUDANG",
+      id,
+      containerNumber: id === PO_WORKSPACE_ID ? "DAFTAR-PO-PEMERIKSAAN-GUDANG" : id,
       customerName: "PT Adis Dimension Footwear",
       destinationCountry: "",
       destinationPort: "",
@@ -118,7 +121,9 @@ export async function saveManifestChunk(uploadId: string, position: number, rows
   if (!parsed.success || !Number.isInteger(position) || position < 0 || position > 2147483647) return false;
   return prisma.$transaction(async (tx) => {
     const upload = await lockManifestUpload(tx, uploadId, u.id);
-    if (!upload || upload.shipmentId !== PO_WORKSPACE_ID || upload.imported !== null) return false;
+    if (!upload || upload.imported !== null) return false;
+    if (isFileWorkspace(upload.shipmentId) && parsed.data.some((row) =>
+      !row.sourceFileName || fileWorkspaceId(row.sourceFileName) !== upload.shipmentId)) return false;
     await tx.manifestChunk.upsert({
       where: { uploadId_position: { uploadId, position } },
       create: { uploadId, position, rows: parsed.data }, update: {},
@@ -132,7 +137,7 @@ export async function finishManifestUpload(uploadId: string, batches: number) {
   if (!Number.isSafeInteger(batches) || batches < 1) return null;
   const result = await prisma.$transaction(async (tx) => {
     const upload = await lockManifestUpload(tx, uploadId, u.id);
-    if (!upload || upload.shipmentId !== PO_WORKSPACE_ID) return null;
+    if (!upload) return null;
     if (upload.imported !== null) return { id: upload.shipmentId, count: upload.imported };
     const shipment = await lockShipment(tx, upload.shipmentId);
     if (!shipment || !["OPEN", "LOADING"].includes(shipment.status)) return null;
@@ -239,7 +244,7 @@ export async function finishManifestUpload(uploadId: string, batches: number) {
   } as const;
   revalidatePath("/scan");
   revalidatePath("/dashboard");
-  return { ok: true, count: result.count, updated: result.updated ?? 0 } as const;
+  return { ok: true, shipmentId: result.id, count: result.count, updated: result.updated ?? 0 } as const;
 }
 
 export async function deletePurchaseOrder(fd: FormData) {
@@ -266,14 +271,15 @@ export async function restorePurchaseOrder(fd: FormData) {
   if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) return;
   const original = await prisma.purchaseOrder.findUnique({ where: { id }, select: { shipmentId: true } });
   if (!original) redirect("/dashboard?previous=1&result=missing");
-  if (original.shipmentId !== PO_WORKSPACE_ID) await ensurePOWorkspace();
+  const targetId = isFileWorkspace(original.shipmentId) ? original.shipmentId : PO_WORKSPACE_ID;
+  if (original.shipmentId !== targetId) await ensurePOWorkspace();
   const result = await prisma.$transaction(async (tx) => {
-    const ids = [...new Set([original.shipmentId, PO_WORKSPACE_ID])].sort();
+    const ids = [...new Set([original.shipmentId, targetId])].sort();
     const shipments = await tx.$queryRaw<{ id: string; status: string; containerNumber: string }[]>`
       SELECT id, status, "containerNumber" FROM "Shipment" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE
     `;
     const source = shipments.find((shipment) => shipment.id === original.shipmentId);
-    const target = shipments.find((shipment) => shipment.id === PO_WORKSPACE_ID);
+    const target = shipments.find((shipment) => shipment.id === targetId);
     const order = await tx.purchaseOrder.findUnique({ where: { id } });
     if (!source || !order || order.shipmentId !== source.id) return "missing";
     if (!target || !["OPEN", "LOADING"].includes(target.status)) return "workspace";

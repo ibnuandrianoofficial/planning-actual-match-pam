@@ -29,7 +29,8 @@ export default function POPicker({ orders, selectedId, href }: {
               className={`max-w-[17rem] shrink-0 break-words rounded-lg border px-3 py-2 text-sm font-medium ${selected ? "border-orange-300 bg-orange-50 text-orange-900" : "border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
               {label}
               {order.sourceFileName && (names.get(label) ?? 0) > 1 && <span className="block text-xs font-normal">{poLabel(order.poNo)}</span>}
-              {(repeats.get(order.poNo) ?? 0) > 1 && <span className="block text-xs font-normal">{order.shipmentId === PO_WORKSPACE_ID ? "Cek karton" : order.source}</span>}
+              {(repeats.get(order.poNo) ?? 0) > 1 && (order.shipmentId === PO_WORKSPACE_ID || !order.sourceFileName) &&
+                <span className="block text-xs font-normal">{order.shipmentId === PO_WORKSPACE_ID ? "Daftar lama" : order.source}</span>}
             </Link>
           );
         })}

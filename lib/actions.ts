@@ -8,6 +8,8 @@ import { prisma } from "./prisma";
 import { rateLimit } from "./ratelimit";
 import { fileWorkspaceId, isFileWorkspace, PO_WORKSPACE_ID } from "./po-workspace";
 import { purgePurchaseOrder } from "./po-retention";
+import { poIsArchived } from "./purchase-orders";
+import { nextMidnightWIB } from "./utils";
 import { scanSchema } from "./validators";
 import type { ScanResult } from "@/types";
 const shipmentTransaction = { maxWait: 10000, timeout: 30000 };
@@ -35,9 +37,9 @@ export async function scanBarcode(shipmentId: string, barcode: string, expectedB
     const targetPo = p.data.poNo ?? listed?.poNo;
     const order = targetPo === undefined ? null : await tx.purchaseOrder.findUnique({
       where: { shipmentId_poNo: { shipmentId: sh.id, poNo: targetPo } },
-      select: { id: true, archivedAt: true },
+      select: { id: true, archivedAt: true, activeUntil: true },
     });
-    if (targetPo !== undefined && (!order || order.archivedAt)) {
+    if (targetPo !== undefined && (!order || poIsArchived(order))) {
       return { ok: false, kind: "error", message: "PO tidak aktif. Pilih PO yang tersedia." };
     }
     const event = { userId: u.id, barcode: code };
@@ -155,7 +157,8 @@ export async function finishManifestUpload(uploadId: string, batches: number) {
     const [archived] = await tx.$queryRaw<{ poNo: string }[]>`
       SELECT po."poNo" FROM "PurchaseOrder" po
       JOIN (${incoming}) AS item ON item."poNo" = po."poNo"
-      WHERE po."shipmentId" = ${shipment.id} AND po."archivedAt" IS NOT NULL
+      WHERE po."shipmentId" = ${shipment.id}
+        AND (po."archivedAt" IS NOT NULL OR po."activeUntil" <= (clock_timestamp() AT TIME ZONE 'UTC'))
         AND EXISTS (
           SELECT 1 FROM "ManifestItem" old WHERE old."shipmentId" = po."shipmentId" AND old."poNo" = po."poNo"
         )
@@ -206,10 +209,11 @@ export async function finishManifestUpload(uploadId: string, batches: number) {
       const existing = await tx.purchaseOrder.findMany({ where, select: { poNo: true } });
       const registered = new Set(existing.map((row) => row.poNo));
       const newOrders = imports.filter((row) => !registered.has(row.poNo));
+      const activeUntil = nextMidnightWIB();
       if (newOrders.length) await tx.purchaseOrder.createMany({
-        data: newOrders.map((row) => ({ shipmentId: shipment.id, poNo: row.poNo })),
+        data: newOrders.map((row) => ({ shipmentId: shipment.id, poNo: row.poNo, activeUntil })),
       });
-      await tx.purchaseOrder.updateMany({ where: { ...where, archivedAt: { not: null } }, data: { archivedAt: null } });
+      await tx.purchaseOrder.updateMany({ where: { ...where, archivedAt: { not: null } }, data: { archivedAt: null, activeUntil } });
       const orders = await tx.purchaseOrder.findMany({ where, select: { id: true, poNo: true } });
       const counts = new Map(imports.map((row) => [row.poNo, row.count]));
       await tx.pOEvent.createMany({ data: orders.map((order) => ({
@@ -283,7 +287,7 @@ export async function restorePurchaseOrder(fd: FormData) {
     const order = await tx.purchaseOrder.findUnique({ where: { id } });
     if (!source || !order || order.shipmentId !== source.id) return "missing";
     if (!target || !["OPEN", "LOADING"].includes(target.status)) return "workspace";
-    if (!order.archivedAt && ["OPEN", "LOADING"].includes(source.status)) return "active";
+    if (!poIsArchived(order) && ["OPEN", "LOADING"].includes(source.status)) return "active";
     if (source.id !== target.id) {
       const previous = { shipmentId: source.id, poNo: order.poNo };
       if (await tx.purchaseOrder.findUnique({ where: { shipmentId_poNo: { shipmentId: target.id, poNo: order.poNo } } })) return "conflict";
@@ -311,7 +315,7 @@ export async function restorePurchaseOrder(fd: FormData) {
       `;
       await tx.manifestItem.updateMany({ where: previous, data: { shipmentId: target.id } });
     }
-    await tx.purchaseOrder.update({ where: { id }, data: { archivedAt: null, shipmentId: target.id } });
+    await tx.purchaseOrder.update({ where: { id }, data: { archivedAt: null, activeUntil: nextMidnightWIB(), shipmentId: target.id } });
     await tx.shipment.updateMany({ where: { id: { in: ids } }, data: { manifestRevision: { increment: 1 } } });
     await tx.activityLog.create({ data: {
       userId: user.id, shipmentId: target.id, action: "PO_RESTORE", detail: String(id),

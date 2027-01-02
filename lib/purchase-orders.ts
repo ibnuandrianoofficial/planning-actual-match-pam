@@ -10,6 +10,8 @@ export type OrderSummary = {
   source: string;
   status: string;
   archivedAt: Date | null;
+  activeUntil: Date | null;
+  createdAt: Date;
   total: number;
   scanned: number;
   quantity: number;
@@ -23,7 +25,11 @@ export const purchaseOrderLabel = (order: Pick<OrderSummary, "poNo" | "sourceFil
   order.sourceFileName ?? poLabel(order.poNo);
 
 export const poSequence = (id: number) => String(id).padStart(4, "0");
-export const scanEnabled = (po: OrderSummary) => !po.archivedAt && ["OPEN", "LOADING"].includes(po.status);
+export function poIsArchived(order: { archivedAt: Date | null; activeUntil: Date | null }, now = Date.now()) {
+  return order.archivedAt !== null || (order.activeUntil !== null && order.activeUntil.getTime() <= now);
+}
+
+export const scanEnabled = (po: OrderSummary) => !poIsArchived(po) && ["OPEN", "LOADING"].includes(po.status);
 
 export function scannableOrders(orders: OrderSummary[]) {
   return orders.filter((po) => scanEnabled(po) && po.total > 0).sort((a, b) =>
@@ -35,7 +41,7 @@ export function scannableOrders(orders: OrderSummary[]) {
 
 export async function listPurchaseOrders() {
   return prisma.$queryRaw<OrderSummary[]>`
-    SELECT po.id, po."shipmentId", po."poNo", po."archivedAt", po."sourceFileName",
+    SELECT po.id, po."shipmentId", po."poNo", po."archivedAt", po."activeUntil", po."createdAt", po."sourceFileName",
       shipment."containerNumber" AS source, shipment.status::text AS status,
       COUNT(item.id)::int AS total, COUNT(scan.id)::int AS scanned,
       COALESCE(SUM(item.qty), 0)::float8 AS quantity,

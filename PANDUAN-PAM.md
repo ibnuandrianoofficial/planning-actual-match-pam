@@ -43,6 +43,8 @@ Di **Profil → Kelola akun**, Super Admin dapat mengalihkan haknya ke akun akti
 
 Sejak pemisahan daftar per file, setiap nama file baru (termasuk ekstensi) punya daftar dan progres scan sendiri. `PO1.xlsx` dan `PO2.xlsx` tetap terpisah meskipun nomor PO dan barcode isinya sama. Unggah ulang dengan nama persis sama untuk menambah barcode pada daftar file itu. Barcode yang identik dilewati. Jika satu file memuat beberapa PO, nomor PO tampil sebagai pembeda. Daftar hasil impor sebelum pemisahan tetap tersimpan beserta riwayatnya.
 
+PO baru pindah ke **PO sebelumnya** pukul 00.00 WIB pada awal hari berikutnya. Klik PO langsung atau pilih tanggal impor untuk menyaring daftar. **Aktifkan Kembali** membuka PO hingga pukul 00.00 WIB berikutnya, termasuk riwayat yang sudah ada. Daftar lama yang sudah aktif sebelum penerapan dan berasal dari tanggal terdahulu tidak dipindahkan secara massal.
+
 ## Teknologi
 
 | Bagian | Teknologi |

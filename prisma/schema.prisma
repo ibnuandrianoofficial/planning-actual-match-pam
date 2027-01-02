@@ -81,6 +81,7 @@ model PurchaseOrder {
   sourceFileName String?
   createdAt  DateTime  @default(now())
   archivedAt DateTime?
+  activeUntil DateTime?
   shipment   Shipment  @relation(fields: [shipmentId], references: [id])
   events     POEvent[]
 

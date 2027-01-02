@@ -2,12 +2,14 @@ import Link from "next/link";
 import POHistory from "@/components/POHistory";
 import POPicker from "@/components/POPicker";
 import DeletePO from "@/components/DeletePO";
+import AutoRefresh from "@/components/AutoRefresh";
 import { restorePurchaseOrder } from "@/lib/actions";
 import { Card } from "@/components/ui";
 import { manifestSourceColumns, manifestValues } from "@/lib/manifest";
 import { prisma } from "@/lib/prisma";
 import { listPurchaseOrders, poLabel, poSequence, purchaseOrderLabel, scannableOrders, scanEnabled, scanPoHref } from "@/lib/purchase-orders";
 import { requireUser } from "@/lib/session";
+import { dateKeyWIB, fmtDate } from "@/lib/utils";
 
 const pageSize = 50;
 const number = (value: number) => value.toLocaleString("id-ID");
@@ -21,13 +23,16 @@ const messages: Record<string, string> = {
 };
 
 export default async function Dashboard({ searchParams }: {
-  searchParams: Promise<{ po?: string; page?: string; historyPage?: string; previous?: string; result?: string }>;
+  searchParams: Promise<{ po?: string; page?: string; historyPage?: string; previous?: string; result?: string; date?: string }>;
 }) {
   const user = await requireUser();
   const query = await searchParams;
   const orders = await listPurchaseOrders();
   const choices = scannableOrders(orders);
   const previous = orders.filter((order) => !scanEnabled(order));
+  const dates = [...new Map(previous.map((order) => [dateKeyWIB(order.createdAt), fmtDate(order.createdAt)]))];
+  const date = typeof query.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(query.date) ? query.date : "";
+  const archives = date ? previous.filter((order) => dateKeyWIB(order.createdAt) === date) : previous;
   const selected = query.po ? orders.find((order) => String(order.id) === query.po) : choices[0];
   const columns = manifestSourceColumns(selected?.hasTimestamp ?? false);
   const last = Math.max(1, Math.ceil((selected?.total ?? 0) / pageSize));
@@ -42,6 +47,7 @@ export default async function Dashboard({ searchParams }: {
   function detailHref(id: number, itemPage = 1, historyPage?: number) {
     const params = new URLSearchParams({ po: String(id) });
     if (query.previous === "1") params.set("previous", "1");
+    if (date) params.set("date", date);
     if (itemPage > 1) params.set("page", String(itemPage));
     if (historyPage) params.set("historyPage", String(historyPage));
     return `/dashboard?${params}#${historyPage ? "riwayat-po" : "data-po"}`;
@@ -49,6 +55,7 @@ export default async function Dashboard({ searchParams }: {
 
   return (
     <section className="space-y-5">
+      <AutoRefresh />
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-navy">Dashboard PO</h1>
@@ -59,12 +66,26 @@ export default async function Dashboard({ searchParams }: {
 
       <POPicker orders={choices} selectedId={selected?.id} href={(order) => detailHref(order.id)} />
       {query.result && Object.hasOwn(messages, query.result) && <p role="status" className="rounded-lg border border-slate-200 bg-white p-3 text-sm">{messages[query.result]}</p>}
-      <details className="rounded-xl border border-slate-200 bg-white p-4" open={query.previous === "1" || Boolean(selected && !scanEnabled(selected))}>
+      <details id="previous-po" className="rounded-xl border border-slate-200 bg-white p-4" open={query.previous === "1" || Boolean(selected && !scanEnabled(selected))}>
         <summary className="cursor-pointer font-medium">PO sebelumnya</summary>
         <div className="mt-3 space-y-2">
-          {previous.length ? previous.map((order) => (
+          {(dates.length > 0 || date) && <form action="/dashboard#previous-po" className="mb-4 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="previous" value="1" />
+            <label className="flex flex-col gap-1 text-sm font-medium">Tanggal impor (WIB)
+              <select name="date" defaultValue={date} className="rounded-md border border-slate-300 bg-white px-3 py-2">
+                <option value="">Semua tanggal</option>
+                {date && !dates.some(([key]) => key === date) && <option value={date}>{date}</option>}
+                {dates.sort(([a], [b]) => b.localeCompare(a)).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
+            <button type="submit" className="rounded-md bg-navy px-3 py-2 text-sm font-medium text-white">Tampilkan</button>
+          </form>}
+          {archives.length ? archives.map((order) => (
             <div key={order.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm">
-              <Link className="break-all underline" href={`/dashboard?previous=1&po=${order.id}#data-po`}>{purchaseOrderLabel(order)} <span className="text-slate-600">· {order.sourceFileName ? `${poLabel(order.poNo)} · ` : ""}{poSequence(order.id)}</span></Link>
+              <div className="min-w-0">
+                <Link className="break-all underline" href={`/dashboard?${new URLSearchParams({ previous: "1", po: String(order.id), ...(date ? { date } : {}) })}#data-po`}>{purchaseOrderLabel(order)} <span className="text-slate-600">· {order.sourceFileName ? `${poLabel(order.poNo)} · ` : ""}{poSequence(order.id)}</span></Link>
+                <p className="mt-1 text-xs text-slate-600">Impor {fmtDate(order.createdAt)}</p>
+              </div>
               <div className="flex flex-wrap gap-2">
                 <form action={restorePurchaseOrder}>
                   <input type="hidden" name="id" value={order.id} />
@@ -73,7 +94,7 @@ export default async function Dashboard({ searchParams }: {
                 {user.role === "ADMIN" && <DeletePO id={order.id} label={purchaseOrderLabel(order)} previous />}
               </div>
             </div>
-          )) : <p className="text-sm text-slate-600">Belum ada PO sebelumnya yang tersimpan.</p>}
+          )) : <p className="text-sm text-slate-600">{date ? "Tidak ada PO pada tanggal impor ini." : "Belum ada PO sebelumnya yang tersimpan."}</p>}
         </div>
       </details>
       {!selected && <Card className="p-5 text-sm text-slate-600">{choices.length

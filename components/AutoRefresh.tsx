@@ -1,16 +1,27 @@
 "use client";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-export default function AutoRefresh({ every = 5000 }: { every?: number }) {
+import { nextMidnightWIB } from "@/lib/utils";
+
+export default function AutoRefresh({ every }: { every?: number }) {
   const router = useRouter();
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState === "visible") router.refresh();
     };
-    const timer = setInterval(refresh, every);
+    const timer = every ? setInterval(refresh, every) : undefined;
+    let midnight: ReturnType<typeof setTimeout>;
+    function scheduleMidnight() {
+      midnight = setTimeout(() => {
+        refresh();
+        scheduleMidnight();
+      }, nextMidnightWIB().getTime() - Date.now() + 100);
+    }
+    scheduleMidnight();
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(timer);
+      clearTimeout(midnight);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [router, every]);
